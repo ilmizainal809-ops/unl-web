@@ -1,0 +1,26 @@
+#cloud-config
+package_update: true
+packages: [nginx, git, certbot, python3-certbot-nginx, ufw]
+write_files:
+  - path: /usr/local/bin/unl-sync
+    permissions: '0755'
+    content: |
+      #!/bin/bash
+      # Ambil versi terbaru dari GitHub; jalankan deploy kalau ada perubahan.
+      if [ ! -d /opt/unl-web/.git ]; then
+        git clone -q https://github.com/ilmizainal809-ops/unl-web.git /opt/unl-web || exit 0
+        bash /opt/unl-web/deploy/deploy.sh >> /var/log/unl-deploy.log 2>&1; exit 0
+      fi
+      cd /opt/unl-web
+      OLD=$(git rev-parse HEAD)
+      git fetch -q origin main && git reset -q --hard origin/main
+      NEW=$(git rev-parse HEAD)
+      if [ "$OLD" != "$NEW" ] || [ ! -d /etc/letsencrypt/live/umrohnextlevel.com ]; then
+        bash deploy/deploy.sh >> /var/log/unl-deploy.log 2>&1
+      fi
+runcmd:
+  - ufw allow OpenSSH
+  - ufw allow 'Nginx Full'
+  - ufw --force enable
+  - echo '*/5 * * * * root /usr/local/bin/unl-sync' > /etc/cron.d/unl-sync
+  - /usr/local/bin/unl-sync
